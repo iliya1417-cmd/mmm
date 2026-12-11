@@ -1,6 +1,11 @@
 import { INITIAL_SEED_STATE } from '../data/seedData';
 import type { AppState } from '../types/payroll';
 import {
+  ACCOUNT_FIELDS,
+  normalizePerson,
+  type MasterPersonnel,
+} from './excelStudioModel';
+import {
   DEFAULT_ADMIN_PERMISSIONS,
   DEFAULT_VIEWER_PERMISSIONS,
   detectBankFromSheba,
@@ -113,7 +118,37 @@ export function migrateParsedAppState(parsed: Partial<AppState>): AppState | nul
     parametricTemplates: Array.isArray(parsed.parametricTemplates)
       ? parsed.parametricTemplates
       : [],
+    personnelMaster: Array.isArray(parsed.personnelMaster)
+      ? (parsed.personnelMaster as AppState['personnelMaster'])
+      : [],
   };
+}
+
+/** Normalizes the personnel master stored in backups / localStorage. */
+export function migratePersonnelMaster(
+  raw: unknown,
+  fallback: ReadonlyArray<MasterPersonnel>
+): MasterPersonnel[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [...fallback];
+  const normalized = raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const record = item as Partial<MasterPersonnel>;
+      return normalizePerson({
+        ...record,
+        accounts:
+          Array.isArray(record.accounts) && record.accounts.length > 0
+            ? record.accounts
+            : ACCOUNT_FIELDS.map((f) => ({
+                fieldId: f.id,
+                label: f.label,
+                number: '',
+                amounts: [],
+              })),
+      } as MasterPersonnel);
+    })
+    .filter((person) => Boolean(person.fullName || person.nationalId));
+  return normalized.length > 0 ? normalized : [...fallback];
 }
 
 export function isLegacySeedDataset(state: Pick<AppState, 'employees'>): boolean {

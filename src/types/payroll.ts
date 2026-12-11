@@ -4,6 +4,7 @@ export type PageId =
   | 'loans-settings'
   | 'manual-salary-2'
   | 'salary-tiers'
+  | 'excel-studio'
   | 'reports';
 
 export type EmploymentType =
@@ -224,6 +225,7 @@ export interface UserPermissions {
   enterSalaryTiers: boolean;
   manageBackup: boolean;
   viewReports: boolean;
+  useExcelStudio: boolean;
 }
 
 export interface SystemUser {
@@ -346,4 +348,39 @@ export interface AppState {
   users: SystemUser[];
   currentUserId: string | null;
   parametricTemplates?: ParametricReportTemplate[];
+  personnelMaster?: PersonnelMasterRecord[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Excel studio personnel master (shape mirrors utils/excelStudioModel) */
+/* ------------------------------------------------------------------ */
+
+export interface PersonnelMasterAccountRecord {
+  fieldId: string;
+  label: string;
+  number: string;
+  amounts: number[];
+}
+
+export interface PersonnelMasterRecord {
+  id: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  nationalId: string;
+  personnelCode: string;
+  jobType: string;
+  jobTitle: string;
+  department: string;
+  workLocation: string;
+  employmentType: string;
+  bankName: string;
+  mobileNumber: string;
+  workPhone: string;
+  maritalStatus: string;
+  childrenCount: number;
+  hireDate: string;
+  isActive: boolean;
+  accounts: PersonnelMasterAccountRecord[];
+  legacyEmployeeId?: string;
 }

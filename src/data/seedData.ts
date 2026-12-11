@@ -58,6 +58,7 @@ export const INITIAL_SEED_STATE: AppState = {
   settings: DEFAULT_PAYROLL_SETTINGS,
   users: INITIAL_USERS,
   currentUserId: 'user-admin',
+  personnelMaster: [],
   manualPayments: [
     {
       id: 'mp-seed-1',

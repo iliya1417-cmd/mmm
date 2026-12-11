@@ -16,6 +16,7 @@ import {
   UserCog,
   Users,
   X,
+  FileSpreadsheet,
 } from 'lucide-react';
 import type {
   AppState,
@@ -55,6 +56,7 @@ import {
 } from './components/LoansSettingsPage';
 import { ManualSalary2Page } from './components/ManualSalary2Page';
 import { SalaryTiersPage } from './components/SalaryTiersPage';
+import { ExcelStudioPage } from './components/ExcelStudioPage';
 import { ReportsPage } from './components/ReportsPage';
 import { AuthPanel } from './components/AuthModal';
 import {
@@ -62,6 +64,13 @@ import {
   type ManualSalary2RowUpdate,
 } from './utils/manualSalary2';
 import { syncEmployeesTiersFromManualPayments } from './utils/tierExtraction';
+import {
+  loadMasterPersonnel,
+  saveMasterPersonnel,
+} from './utils/excelStudioStorage';
+import { migratePersonnelMaster as normalizePersonnelMaster } from './utils/storage';
+import type { MasterPersonnel as MasterPersonnelState } from './utils/excelStudioModel';
+import { employeeFromMaster } from './utils/excelStudioModel';
 
 interface NavItem {
   id: PageId;
@@ -108,8 +117,15 @@ const NAV_ITEMS: NavItem[] = [
     icon: Layers,
   },
   {
-    id: 'reports',
+    id: 'excel-studio',
     step: '۶',
+    label: 'کارگاه اکسل و پایگاه پرسنل',
+    subtitle: 'مقایسه دو فایل، تکراری‌ها، شرط‌گذاری و اکسل فرمول‌دار',
+    icon: FileSpreadsheet,
+  },
+  {
+    id: 'reports',
+    step: '۷',
     label: 'گزارش‌دهی',
     subtitle: 'لیست حقوق، فیش و خروجی',
     icon: BarChart3,
@@ -185,6 +201,7 @@ export default function App() {
     enterSalaryTiers: canTiers,
     manageBackup: canBackup,
     viewReports: canReports,
+    useExcelStudio: canExcelStudio,
   } = userPermissions;
 
   const grantedPermissionSummary = useMemo(() => {
@@ -218,6 +235,66 @@ export default function App() {
       periodKey,
     ]
   );
+
+  const [masterPersons, setMasterPersons] = useState<MasterPersonnelState[]>(() =>
+    normalizePersonnelMaster(
+      appState.personnelMaster,
+      loadMasterPersonnel(appState.employees)
+    )
+  );
+
+  useEffect(() => {
+    setMasterPersons((prev) => {
+      if (
+        prev.length === 0 &&
+        appState.personnelMaster &&
+        appState.personnelMaster.length > 0
+      ) {
+        return appState.personnelMaster as MasterPersonnelState[];
+      }
+      return prev;
+    });
+  }, [appState.personnelMaster]);
+
+  const updateMasterPersons = (next: MasterPersonnelState[]) => {
+    setMasterPersons(next);
+    saveMasterPersonnel(next);
+    setAppState((prev) => ({
+      ...prev,
+      personnelMaster: next as unknown as AppState['personnelMaster'],
+    }));
+  };
+
+  const handleImportPersonsIntoPayroll = (persons: MasterPersonnelState[]) => {
+    if (!canEmp) return;
+    setAppState((prev) => {
+      const nextEmployees = [...prev.employees];
+      for (const person of persons) {
+        const matchIndex = nextEmployees.findIndex(
+          (emp) =>
+            emp.id === person.legacyEmployeeId ||
+            (person.nationalId && emp.nationalId === person.nationalId) ||
+            (person.personnelCode && emp.personnelCode === person.personnelCode)
+        );
+        if (matchIndex >= 0) {
+          nextEmployees[matchIndex] = employeeFromMaster(
+            person as unknown as Parameters<typeof employeeFromMaster>[0],
+            nextEmployees[matchIndex]
+          );
+        } else {
+          nextEmployees.push(
+            employeeFromMaster(person as unknown as Parameters<typeof employeeFromMaster>[0])
+          );
+        }
+      }
+      return { ...prev, employees: nextEmployees };
+    });
+    setBackupNotice({
+      type: 'success',
+      message: `${toPersianDigits(persons.length)} پرونده پرسنلی به سامانه حقوق و دستمزد منتقل شد.`,
+    });
+    window.setTimeout(() => setBackupNotice(null), 4000);
+  };
 
   const handleAddEmployee = (empData: Omit<Employee, 'id'>) => {
     if (!canEmp) return;
@@ -499,6 +576,10 @@ export default function App() {
     if (!canBackup) return;
     setAppState({
       ...imported,
+      personnelMaster: normalizePersonnelMaster(
+        imported.personnelMaster,
+        masterPersons as unknown as MasterPersonnelState[]
+      ) as unknown as AppState['personnelMaster'],
       users:
         Array.isArray(imported.users) && imported.users.length > 0
           ? imported.users
@@ -508,6 +589,12 @@ export default function App() {
         ? imported.parametricTemplates
         : appState.parametricTemplates ?? [],
     });
+    const restoredMaster = normalizePersonnelMaster(
+      imported.personnelMaster,
+      masterPersons
+    );
+    setMasterPersons(restoredMaster);
+    saveMasterPersonnel(restoredMaster);
   };
 
   const handleHeaderBackupDownload = () => {
@@ -1096,6 +1183,17 @@ export default function App() {
               onUpdateEmployee={handleUpdateEmployee}
               onBatchUpdateSalaries={handleBatchUpdateSalaries}
               onImportEmployees={handleImportEmployees}
+            />
+          )}
+
+          {activePage === 'excel-studio' && (
+            <ExcelStudioPage
+              persons={masterPersons}
+              currency={appState.settings.currency}
+              employees={appState.employees}
+              onChangePersons={updateMasterPersons}
+              onReplacePersons={updateMasterPersons}
+              onImportIntoPayroll={handleImportPersonsIntoPayroll}
             />
           )}
 

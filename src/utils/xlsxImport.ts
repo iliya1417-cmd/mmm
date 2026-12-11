@@ -8,6 +8,9 @@ import type {
   SalaryCalculationMode,
 } from '../types/payroll';
 import {
+  STUDIO_HEADER_ALIASES,
+} from './excelStudioModel';
+import {
   DEFAULT_ALLOWANCE_FLAGS,
   SALARY_TIER_LABELS,
   type SalaryTierTuple,
@@ -163,21 +166,12 @@ function parseSharedStrings(xml: string | undefined): string[] {
   return strings;
 }
 
-export async function parseXlsxWorkbookRows(
-  bytes: Uint8Array
-): Promise<string[][]> {
-  const files = await extractZipXmlEntries(bytes);
-  const sharedStrings = parseSharedStrings(files.get('xl/sharedStrings.xml'));
-  const sheetXml =
-    files.get('xl/worksheets/sheet1.xml') ??
-    Array.from(files.entries()).find(([k]) =>
-      k.startsWith('xl/worksheets/sheet')
-    )?.[1];
+export interface ParsedXlsxSheet {
+  name: string;
+  rows: string[][];
+}
 
-  if (!sheetXml) {
-    throw new Error('فایل اکسل فاقد کاربرگ معتبر است.');
-  }
-
+function parseSheetRowsXml(sheetXml: string, sharedStrings: string[]): string[][] {
   const rows: string[][] = [];
   const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
   let rowMatch: RegExpExecArray | null;
@@ -232,6 +226,126 @@ export async function parseXlsxWorkbookRows(
   }
 
   return rows;
+}
+
+function isKnownStudioHeader(raw: string): boolean {
+  const normalized = toEnglishDigits(raw ?? '')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!normalized) return false;
+  return Object.values(STUDIO_HEADER_ALIASES).some((aliases) =>
+    aliases.some((alias) => {
+      const a = toEnglishDigits(alias).replace(/\u200c/g, ' ').trim().toLowerCase();
+      return a === normalized || normalized.includes(a) || a.includes(normalized);
+    })
+  );
+}
+
+function detectSheetHeaderRow(rows: ReadonlyArray<ReadonlyArray<string>>): number {
+  const limit = Math.min(rows.length, 12);
+  let best = -1;
+  let bestScore = 0;
+  for (let i = 0; i < limit; i += 1) {
+    const cells = rows[i] ?? [];
+    let score = 0;
+    let recognized = 0;
+    for (const cell of cells) {
+      if (!cell) continue;
+      if (isKnownStudioHeader(cell)) {
+        score += 3;
+        recognized += 1;
+      } else if (/[a-zA-Z\u0600-\u06FF]/.test(cell) && cell.length <= 30) {
+        score += 0.5;
+      }
+      if (/^-?\d+(\.\d+)?$/.test(cell.trim())) score -= 2;
+    }
+    if (recognized === 0) score -= 2;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function parseSheetNameList(workbookXml: string | undefined): string[] {
+  if (!workbookXml) return [];
+  const names: string[] = [];
+  const regex = /<sheet\b[^>]*\bname="([^"]*)"[^>]*\/?>/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(workbookXml)) !== null) {
+    names.push(decodeXmlEntities(match[1]));
+  }
+  return names;
+}
+
+/**
+ * Parses an .xlsx file into ALL worksheets (ordered as in the workbook).
+ * Falls back to a single sheet when workbook metadata cannot be read.
+ */
+export async function parseXlsxWorkbookSheets(
+  bytes: Uint8Array
+): Promise<ParsedXlsxSheet[]> {
+  const files = await extractZipXmlEntries(bytes);
+  const sharedStrings = parseSharedStrings(files.get('xl/sharedStrings.xml'));
+  const names = parseSheetNameList(files.get('xl/workbook.xml'));
+  const sheetEntries = Array.from(files.entries())
+    .filter(([name]) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
+    .sort((a, b) => {
+      const na = Number(a[0].match(/(\d+)\.xml$/)?.[1] ?? 0);
+      const nb = Number(b[0].match(/(\d+)\.xml$/)?.[1] ?? 0);
+      return na - nb;
+    });
+
+  if (sheetEntries.length === 0) {
+    throw new Error('فایل اکسل فاقد کاربرگ معتبر است.');
+  }
+  return sheetEntries.map(([path, xml], idx) => ({
+    name: names[idx] ?? `Sheet${idx + 1}`,
+    rows: parseSheetRowsXml(xml, sharedStrings),
+  }));
+}
+
+/**
+ * Picks the worksheet that most likely contains raw tabular data.
+ * Prefers sheets whose headers are recognized, then the widest/most populated sheet.
+ */
+export function pickBestDataSheet(
+  sheets: ReadonlyArray<ParsedXlsxSheet>
+): ParsedXlsxSheet {
+  let best = sheets[0];
+  let bestScore = -Infinity;
+  for (const sheet of sheets) {
+    const headerIdx = detectSheetHeaderRow(sheet.rows);
+    if (headerIdx < 0) continue;
+    const headerCells = sheet.rows[headerIdx] ?? [];
+    const recognized = headerCells.filter((cell) =>
+      isKnownStudioHeader(cell)
+    ).length;
+    const dataRows = sheet.rows.length - headerIdx - 1;
+    // Penalize guide-style sheets with very few columns
+    const score =
+      recognized * 60 +
+      Math.min(dataRows, 400) * 1.5 +
+      Math.min(headerCells.length, 30) * 4 -
+      (headerCells.length <= 2 ? 120 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = sheet;
+    }
+  }
+  return best;
+}
+
+export async function parseXlsxWorkbookRows(
+  bytes: Uint8Array
+): Promise<string[][]> {
+  const sheets = await parseXlsxWorkbookSheets(bytes);
+  return pickBestDataSheet(sheets).rows;
 }
 
 export function parseCsvRows(text: string): string[][] {

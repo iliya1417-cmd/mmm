@@ -1048,6 +1048,7 @@ export const DEFAULT_ADMIN_PERMISSIONS: UserPermissions = {
   enterSalaryTiers: true,
   manageBackup: true,
   viewReports: true,
+  useExcelStudio: true,
 };
 
 export const DEFAULT_VIEWER_PERMISSIONS: UserPermissions = {
@@ -1060,6 +1061,7 @@ export const DEFAULT_VIEWER_PERMISSIONS: UserPermissions = {
   enterSalaryTiers: true,
   manageBackup: false,
   viewReports: true,
+  useExcelStudio: true,
 };
 
 export const EMPTY_USER_PERMISSIONS: UserPermissions = {
@@ -1072,6 +1074,7 @@ export const EMPTY_USER_PERMISSIONS: UserPermissions = {
   enterSalaryTiers: false,
   manageBackup: false,
   viewReports: false,
+  useExcelStudio: false,
 };
 
 export const USER_PERMISSION_ITEMS: ReadonlyArray<{
@@ -1118,6 +1121,11 @@ export const USER_PERMISSION_ITEMS: ReadonlyArray<{
     key: 'viewReports',
     label: 'مشاهده و خروجی گزارش‌ها',
     description: 'مشاهده لیست حقوق، تحلیل ۸ ردیف، گزارش پارامتریک و دریافت اکسل/فیش',
+  },
+  {
+    key: 'useExcelStudio',
+    label: 'کارگاه اکسل و پایگاه جامع پرسنل',
+    description: 'مقایسه فایل‌ها، استخراج تکراری‌ها، شرط‌گذاری و ساخت فایل اکسل با فرمول',
   },
 ];
 
