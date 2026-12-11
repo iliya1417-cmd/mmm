@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   ClipboardEdit,
+  FileSpreadsheet,
   Download,
   Layers,
   Lock,
@@ -13,6 +14,7 @@ import {
   Sun,
   TableProperties,
   Upload,
+  Users2,
   UserCog,
   Users,
   X,
@@ -57,6 +59,8 @@ import { ManualSalary2Page } from './components/ManualSalary2Page';
 import { SalaryTiersPage } from './components/SalaryTiersPage';
 import { ReportsPage } from './components/ReportsPage';
 import { AuthPanel } from './components/AuthModal';
+import { ExcelComparePage } from './components/ExcelComparePage';
+import { PersonnelRosterPage } from './components/PersonnelRosterPage';
 import {
   upsertManualPaymentsForPeriod,
   type ManualSalary2RowUpdate,
@@ -113,6 +117,20 @@ const NAV_ITEMS: NavItem[] = [
     label: 'گزارش‌دهی',
     subtitle: 'لیست حقوق، فیش و خروجی',
     icon: BarChart3,
+  },
+  {
+    id: 'excel-compare',
+    step: '۷',
+    label: 'تحلیل و مقایسه اکسل',
+    subtitle: 'دو فایل، شرط، تکراری‌ها و گزارش',
+    icon: FileSpreadsheet,
+  },
+  {
+    id: 'personnel-roster',
+    step: '۸',
+    label: 'دفترچه جامع پرسنل',
+    subtitle: 'اطلاعات شغلی و شماره حساب‌ها',
+    icon: Users2,
   },
 ];
 
@@ -1096,6 +1114,23 @@ export default function App() {
               onUpdateEmployee={handleUpdateEmployee}
               onBatchUpdateSalaries={handleBatchUpdateSalaries}
               onImportEmployees={handleImportEmployees}
+            />
+          )}
+
+          {activePage === 'excel-compare' && (
+            <ExcelComparePage
+              employees={appState.employees}
+              canUse={canReports || isAdmin || canSettings}
+            />
+          )}
+
+          {activePage === 'personnel-roster' && (
+            <PersonnelRosterPage
+              employees={appState.employees}
+              canManage={canEmp}
+              onAddEmployee={handleAddEmployee}
+              onUpdateEmployee={handleUpdateEmployee}
+              onImportEmployeesBatch={handleImportEmployeesBatch}
             />
           )}
 

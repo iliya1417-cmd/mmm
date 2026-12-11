@@ -4,7 +4,9 @@ export type PageId =
   | 'loans-settings'
   | 'manual-salary-2'
   | 'salary-tiers'
-  | 'reports';
+  | 'reports'
+  | 'excel-compare'
+  | 'personnel-roster';
 
 export type EmploymentType =
   | 'employed'
@@ -75,6 +77,10 @@ export interface Employee {
   childrenCount: number;
   bankName: string;
   bankAccount: string;
+  /** شماره حساب ملی (حساب اول) */
+  nationalAccount?: string;
+  /** شماره حساب جام‌جم (حساب دوم) */
+  jamjamAccount?: string;
   hireDate: string;
   isActive: boolean;
 }
