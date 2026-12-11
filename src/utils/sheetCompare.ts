@@ -416,6 +416,12 @@ export function buildRecords(sheet: ParsedSheet, rows: string[][]): RecordRow[] 
       // اگر ستون تکراری از یک فیلد باشد، فقط اولین مقدار غیرخالی می‌ماند
       if (!values[col.field]) values[col.field] = val;
     }
+    // اگر ستون «شماره حساب» وجود نداشت ولی حساب ملی/جام‌جم پر بود،
+    // برای شرط‌ها و نمایش، همان را به‌عنوان حساب اصلی در نظر می‌گیریم.
+    if (!values.bankAccount) {
+      values.bankAccount = values.accountNational || values.accountJamjam || '';
+    }
+
     // ترکیب نام و نام خانوادگی اگر ستون «نام کامل» وجود ندارد
     const firstCell = firstIdx ? (cells[firstIdx.index] ?? '') : '';
     const lastCell = lastIdx ? (cells[lastIdx.index] ?? '') : '';
@@ -528,6 +534,16 @@ function fieldCompareValue(field: FieldId | 'any', row: RecordRow): string {
       .filter(([k]) => k !== 'rowNumber' && k !== 'unknown')
       .map(([, v]) => v)
       .join(' ');
+  }
+  // برای «شماره حساب»، اگر فیلد اصلی خالی بود اما یکی از حساب‌های ملی/جام‌جم پر بود،
+  // آن را به‌عنوان مقدار حساب در نظر می‌گیریم تا شرط «خالی» درست کار کند.
+  if (field === 'bankAccount') {
+    return (
+      row.values.bankAccount ||
+      row.values.accountNational ||
+      row.values.accountJamjam ||
+      ''
+    );
   }
   return row.values[field] ?? '';
 }
